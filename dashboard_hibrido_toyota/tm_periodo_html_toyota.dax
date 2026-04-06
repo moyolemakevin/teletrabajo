@@ -1,0 +1,61 @@
+TM_PERIODO_HTML_TOYOTA =
+VAR _AgenciaFija = "MATRIZ"
+VAR _MarcaFija = "TOYOTA"
+VAR _ObjetivosValidosDefault =
+    FILTER (
+        ALL ( 'Objetivos Toyota Matriz 2026' ),
+        'Objetivos Toyota Matriz 2026'[Agencia] = _AgenciaFija
+            && 'Objetivos Toyota Matriz 2026'[Marca] = _MarcaFija
+            && (
+                (
+                    COALESCE ( 'Objetivos Toyota Matriz 2026'[Citas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[PruebasManejo], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Creditos], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Tomas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Cotizaciones], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Reservas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Ventas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Trafico], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Dispositivos], 0 )
+                ) > 0
+                    || COALESCE ( 'Objetivos Toyota Matriz 2026'[Cierre], 0 ) > 0
+            )
+    )
+VAR _FechaDefault =
+    COALESCE (
+        MAXX ( _ObjetivosValidosDefault, 'Objetivos Toyota Matriz 2026'[PeriodoFecha] ),
+        DATE ( YEAR ( TODAY () ), MONTH ( TODAY () ), 1 )
+    )
+VAR _HayFiltroCalendario =
+    ISCROSSFILTERED ( 'd_Calendario'[FECHA] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Year] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month Name] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Name Month Short] )
+VAR _FechaSeleccionada = IF ( _HayFiltroCalendario, MAX ( 'd_Calendario'[FECHA] ) )
+VAR _FechaContexto =
+    IF (
+        NOT ISBLANK ( _FechaSeleccionada ),
+        DATE ( YEAR ( _FechaSeleccionada ), MONTH ( _FechaSeleccionada ), 1 ),
+        _FechaDefault
+    )
+VAR _MesNumero = MONTH ( _FechaContexto )
+VAR _Mes =
+    SWITCH (
+        _MesNumero,
+        1, "ENE",
+        2, "FEB",
+        3, "MAR",
+        4, "ABR",
+        5, "MAY",
+        6, "JUN",
+        7, "JUL",
+        8, "AGO",
+        9, "SEP",
+        10, "OCT",
+        11, "NOV",
+        12, "DIC",
+        "SIN"
+    )
+RETURN
+    _Mes & " " & FORMAT ( YEAR ( _FechaContexto ), "0" )

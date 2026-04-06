@@ -1,0 +1,647 @@
+-- Pegar esta medida en la tabla `DAX MEDIDAS`
+-- Requiere un visual que renderice HTML desde una medida, por ejemplo `HTML Content`
+-- Version 3: diseno ejecutivo compacto, sin scroll, con logo Toyota embebido
+
+Dashboard_HTML_Hibrido_Toyota =
+VAR _AgenciaFija = "MATRIZ"
+VAR _MarcaFija = "TOYOTA"
+VAR _ObjetivosValidosDefault =
+    FILTER (
+        ALL ( 'Objetivos Toyota Matriz 2026' ),
+        'Objetivos Toyota Matriz 2026'[Agencia] = _AgenciaFija
+            && 'Objetivos Toyota Matriz 2026'[Marca] = _MarcaFija
+            && (
+                (
+                    COALESCE ( 'Objetivos Toyota Matriz 2026'[Citas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[PruebasManejo], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Creditos], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Tomas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Cotizaciones], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Reservas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Ventas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Trafico], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Dispositivos], 0 )
+                ) > 0
+                    || COALESCE ( 'Objetivos Toyota Matriz 2026'[Cierre], 0 ) > 0
+            )
+    )
+VAR _FechaDefaultObjetivo =
+    COALESCE (
+        MAXX ( _ObjetivosValidosDefault, 'Objetivos Toyota Matriz 2026'[PeriodoFecha] ),
+        DATE ( YEAR ( TODAY () ), MONTH ( TODAY () ), 1 )
+    )
+VAR _AnioDefaultObjetivo = YEAR ( _FechaDefaultObjetivo )
+VAR _MesNumeroDefaultObjetivo = MONTH ( _FechaDefaultObjetivo )
+VAR _MesDefaultObjetivo =
+    SWITCH (
+        _MesNumeroDefaultObjetivo,
+        1, "ene",
+        2, "feb",
+        3, "mar",
+        4, "abr",
+        5, "may",
+        6, "jun",
+        7, "jul",
+        8, "ago",
+        9, "sep",
+        10, "oct",
+        11, "nov",
+        12, "dic",
+        BLANK ()
+    )
+VAR _HayFiltroCalendario =
+    ISCROSSFILTERED ( 'd_Calendario'[FECHA] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Year] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month Name] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Name Month Short] )
+VAR _FechaCalendarioSeleccionada =
+    IF ( _HayFiltroCalendario, MAX ( 'd_Calendario'[FECHA] ) )
+VAR _FechaContexto =
+    IF (
+        NOT ISBLANK ( _FechaCalendarioSeleccionada ),
+        DATE ( YEAR ( _FechaCalendarioSeleccionada ), MONTH ( _FechaCalendarioSeleccionada ), 1 ),
+        _FechaDefaultObjetivo
+    )
+VAR _MesNumero = MONTH ( _FechaContexto )
+VAR _Anio = YEAR ( _FechaContexto )
+VAR _Mes =
+    SWITCH (
+        _MesNumero,
+        1, "ene",
+        2, "feb",
+        3, "mar",
+        4, "abr",
+        5, "may",
+        6, "jun",
+        7, "jul",
+        8, "ago",
+        9, "sep",
+        10, "oct",
+        11, "nov",
+        12, "dic",
+        _MesDefaultObjetivo
+    )
+VAR _Periodo =
+    IF (
+        NOT ISBLANK ( _Mes ) && NOT ISBLANK ( _Anio ),
+        UPPER ( _Mes & " " & _Anio ),
+        "SIN PERIODO"
+    )
+VAR _Pendiente = "<span class='pill pending'>Pend.</span>"
+VAR _PeriodoInicio = _FechaContexto
+VAR _PeriodoFin = EOMONTH ( _PeriodoInicio, 0 )
+VAR _ObjCierre = BLANK ()
+VAR _ObjTest = BLANK ()
+VAR _ObjFin = BLANK ()
+VAR _ObjRecep = BLANK ()
+VAR _Logo =
+    "data:image/png;base64,"
+        & "iVBORw0KGgoAAAANSUhEUgAAAHcAAABWCAYAAAD1yQkZAAAgiklEQVR42u19aZhcVbX2++4z1anupJP0GLq7OgmBYAggEEBBRUBFrwKKCDiAiN4PRYXrgIqPVya9glcu4nXA6VEREUGZ/ECUUQT0XiaBBPjCkPSQ9Jyxq86pOufs9f2oU92n"
+        & "K9Wd6nQ3CZr9PPV00l3nnH3W2nvttdd+17uIV2kTwBx2W1soRkYr7K1E9tbgIgCtgDSCmAdhLYgUILaAJgEKIISEAAsQ+KCMQLAZ4CCA9YCsM8iXRONlYdS5zmvpX4nHg1ejjPhq6eimuo55Oi/LhXIYgZUa2J9gmxDzTdBUY0qHQOKfY59K"
+        & "Lz7+w1FhaAABJKJgEyHdBJ4V4DEKH1UOV8/f0rl5j3Knq1AnszgycCwh7xDwcADtqbjLIQANgY6Vl1SUihXFxAtK2fdQpnxdNiCK9yney4y/ny8Okx5A/hfgH4II97Xku17eo9wq24balkZbW++A8DQAR6XIOgEQQhAlBG/EQlfxTCsUFe1B"
+        & "ZCuALUJugchWEFsgHCGlFsIaoWQhHAGlFoI6kHMpUgcU/60A1wZH7xsCiGLFF58LmPHgyYtsFeBhRbnBVOGdc0d6h/Yot0LbWLP4QEj0EQHeZ4OtGFMYAMCMhQoAPiQg0AWR5wCuAuV5rWUttPQ6jmzcuM3KLkanDwAD6cxCU+QzAh4PYgEE"
+        & "Gwm5ayv57UW5rl4AWIuO1II5QU0+zwVQXKgUF0O4HyArQL5GIJkUlIV4kIVxnxQAO+5TAbKewE2g8bMF2bVP71EugL5Ux+ttyvkgTnRAt1BBeMUZJOsFeIjAPaT+n3w2eHkh+rOT3bs/3Xa8DfVTB2wtxKZXgbCLJrYnTzm7Jdt992T36EVz"
+        & "jVNjLRFRRxA4ToA3mmCrqjD4bBB5iAfB7SK8ut7v/Os/pXL7atoOsEVdKMApDmjlE4JSAJyioHIA7hLB9ZYZPlC3bcNwtfcfdDqOMZXcpsg5hQoulQ1Ci2wNRJ/Y5Pf8udr79szZq74mtI7WlA8CeLsDpifoe0DgtwXqb7Rke575p1BuZ11m"
+        & "fm0BF5D4lA3O8eP1rNQcEAF0noJrRcl36rM9q6b6jCG3rRVUj1hgplDRVx5TcAC9TgRHNXrdG6b6nOGathXUPE+IMy0oJ594FgGkQBQg20Tw3REb/9mxpWvTP6xy+9Ntb7dEfcsh9/cTo73U3KIwHheN8+v9rod39jkDbvt1NVQfzE2i2FKr"
+        & "ATEicm2T1/XhnX3ecCpzFBWutsFDvbJnqpKSRVYXqD/fnOu56x9KuWvRkapz5SIQnzdAs9JsSoHIi74ja/OM6YzwgVTb0aZS92rASD7FAmEAiIp72HECMIBQtByzwO9+aDoWqaYgv3So3ulPsAxEkBCCb23xeEnJ4ZvNpmb7AT2pvdrrXLnN"
+        & "Ib8kQEXFWiDyIqunq1gBSPKLNjiq2JJTVhD9rAf5fUH0c6WtTmmva4FmRHxxOu/ZsaVrk2GrD+VFVlsV5kyhuPyYDvmlua7cPuS2tr2qlbsx3XqQS/Num3xbroIZTnYior5yumvSUDpziCLfUpo5qjgzg1Drz/merGzKdZ0YeOHKAvSFBKLS"
+        & "y/sQKPJtA+mOg6fz/PlbOjdH1FcaE/xdA8hB4JBvVTDu7k+3HvSqVG6f2/E6wLjTIpd5k6x9LApXWzCfmIGI85kp0JLR7QkRUr5U73f/VwY9HgC0ojfXmOu+PIRcVNqjSnFZsKnljOn2wIL5hA/Rk613HgQmuZ8F486inF5Fyt2QzhxqQ24x"
+        & "wL1KHqQxZgUrmWWlETVPy1lrXF4rwImFxBpeEPljY7b725W+35jrvsKHPOjECg6K0jhJcGDNdPqhETWb4IRyLQVi8hAY4F425JbBdObQV4Vye53MYgdyk0m2lNZXG0QI3A6RAbX9Ogmz+POcab1IbuRwE1wUQcCi0xREwkuIyqsBgRDEJWE8"
+        & "y0IIDGDJkLPlsOkpF+eYFUaxAiCCwVDkT85YVAsm2ULITb1OZvFurdxeNNdYBq51oBaXZqwDIhD9ZF6iT4LMV3pgHgIL6uTBdOYLO22QtRzvgJDSYBJ5sGUHEaKGbNcDIeRvdnydA4JKjt/ZPgymM5+3oU7OVzBQqjii/FDznLzIKjsxg1NQ"
+        & "i00D1/aiuWa3Va5KO5e54Bu8hEMTQgpacH67t75HRF4yK3iSEgfnTfCKoXTmysH6ZXOm6CUrEm8ME+u4ENdVsQ/UFFxXEkIIQChvumiKculFc82Q2/5NE/hmVBaUKTWjeNiwdmG+cx0Uz9PFCNboGpwG32C61qW7pXJ7azLHWsCnk3s8B0QE"
+        & "/LzJ7/4LioL7JSfxJCMIUuBnVc57cMjNnCI41KouItXeIoLlEQQKgCd6q6mje6u5NtL8ow/JqtLpj2D5J9OZ5ioHlTHotp9kp50/p6guiABOtCMwAEDkegBozHbeHwiuSyUGug+BQXXeYE3HMbuVcteiI6UEV5igqRMv44veHEa4fNT85nBD"
+        & "Dvqv7gSxExnzJF9rkjdtTA8+NOy2nzPktrVO/hbczyLrdLxnBvn0An9DTzV9b853rdPAKjM+oLDIeRHxmsmu2VazpGlTuuOsTenMAyZ5qxlHpibaE6RA5EQ/2e/5vxoNamj5el5kq0oMbhM0ReQKwVJnt1FuOq1PTYMrk2uNDUKTNyzMd60t"
+        & "/S6DHk8pfqwg6HUmCY4VIAiKZvpwm+oaQP19ON1+06Z0+1kD9uJ9BUeb49dbrCitm/EM+RtRRewxNs0C/K3kBNkgLI39y81+n5NZMliT+eBGN/OrvA6eMoGfmeAbori/k8avRTaC/NcVGBwp/X5evvulEHJjUg55CFzwsKF04dTdIvy4Csvt"
+        & "RnfbX12qQ0rKjdEOoRZ9ZKPX82ilYz5HyY0W2OZVoQOjNCOLAshBZI2AfwfwmIh+hkp9IgWe7hfNOvKCkxu8zluq3ka5mfemyd+WrvdFbhCR75PYn+TBAA4FsMwGa0tHfVEV900VFTusFU5vyHbds/1y0vo60nhIEqFSB4Qn+olBb87rV+DZ"
+        & "wi5V7mBNxzGGyL26CD4bHa2+6CebvO7DidHj2fHX1XbsZ2j9EwfqqHyVwiqZGjOOE5dGewQI43eJERQ3EPKMCLeQsk0LPUIHxSVRlEBZiuJGwjkGpU7AAxRwuh6bqWIALM2qKN4q6Sn00S2GVJ8OIR9t9Lofq/S9xwCrw808apMHFRITQwES"
+        & "kcc1Zjvvn45uzGnHhETe54BMnsCYxU7eM5FiAaBxpPP5XjQfL659gSI/kwbn+lUIUJeZwVgYowNLF0f/6QZ4uhAQEMLi/JfEaCYIsvgzGsNHlZTD0vo/1ZkSH/MVPOgfZi25OLO1Z+NE318JBIPEvSZwUCHhdzggPZFTANy/y9bcNVjqQOTN"
+        & "5bjPEAChHtnR9QvRn633ui/WlCMLItcC8NKJWVmlx7qdCvIQ5CDwIPAhyMefQuLffvz3XPz/Hd2zmplKQOdF/99A45j6XPd5kyl2dLAKHim3WgEALXLMmmk6VtNS7vw54SIQS6KymZSHDkKlX6j2PvXZ7tXzva4Ph4he7wPfFZHeFIjUFBX9"
+        & "SrYS4iINAoKtBcivI62Prfe6T2j2ux6penAqvcaHhMn1MYIAxJJ5c3Idu8wsS6SXOlBOYbxJgxZuJY0pIwGbc+ufAvDpvprFX6OEbxfBKQIe5ZDzVQKJqLFrICslxGXxsEP7IeSJgOrmMJJbm/PdL+3UfcUYhMhWRSyIxi0tyslH3AfAml2i"
+        & "XIq0G+T2YG8iZ6TsHLI7d9+W7Np+AL8A8Isht7Ut0OooEsdp8HVCLHVA10hAT8Mpro3VCsZInPv6kCiC9GjgcQrvhcEH5o90PUdM7+FGysppv5AjsKB8h0CR9l02czUxnxXHuNZ6eOOMSLzBW98D4DcAfiM41Npqb1oUGdGKAPpgTa4gsILA"
+        & "PlIGa0keQckk2wQmIkQ68bsQ6Nai12jiOUI9aQB/j1L2i/UbX9w6k4Mo2rhFq3Qqio8WxkuRmL/LlEvQrOTiiMBx6lwLW2baND4eoIAXALwA4JbiVixznCG4R8czLRD9/3KUnwNshMhcAdIxmtUASEA0wUAEeRBZJdgixCYROduiWlYKYQrU"
+        & "v9Z76/44rgO5mTf3fp1rpQtij/n7O5LvK6Rcg5IV4XZbFZBzPJ91AGYd7SeRCqH0qCkLyN7GXNflU73PQDrzDgNYFo3GnMNZxzgBwJy8mhspPUdX2AWAksWu8pZ1xH6p0CkDSBvU7XhFWqST5ldE6mSK7yWAYvG6hBmnfmWyFXWbAmoqyVFH"
+        & "7N9lylXgy3mMn7ulTbgiX/tKCEdTBckABsm6DViYmso9NmBhSuKDh1HBUgWvTP/xWgccZ5SL20kRgC/vMuVaZuEFLRiuhK7QxLGvzIYzzOlihLB4LiOYZ6btuVNam9L2XAjml851NBDZKsy9Iv2nHDMBamMobRZe2GXKnTvSO0TgiXIoZwAB"
+        & "BW/YVrOkadZlE6osgTxH13vUWeBU8VgtJObqMe+5oEKVne2+b61taRTBm4Iyf94qnnD9fbpZgzNx5Hd7+XYoAuCSDZ6EJ822gFzL2QpBjmMoRkOLXjolx1BkbyfGOhMABVnPtLbNdt8L2jnBpWqMKmzTBLh9l5/nEtFtnujNRgUFU+Tjq7Dc"
+        & "nk0BbR7xR0BsUfGci7MKpoQ/jqAPNhIHCkJs1VlvZHYdqUMtDfmErnC86YneHEh42y5XboO3vgfkjeWH7wUIbKpDGlJbT5lNIWXQ4wmkXyUGlQKOmJoQ1BHROIFIfyt6vdns92Bq4GQHXFl+0B/L8aY2f0P37oGhUrzKh4xUhK0qddHauo55"
+        & "s+uTsHMM5CYQ4OC+msXN1aWSLm4GcHCYwFcT7AJmIaYZt6EFS+cq4uJKjpQPycJQ/7XbwGwaRzqfjwTfcys4Vi64bzqQi2dVucTzTMzcFFmvdPSmqgQQhUc7ZH2UDEeKPD+r2x+v8NUU1X7ljpQLIhL5fuNI5/O7FfrRsnl5VvRz5ebZg8AG"
+        & "Ptnntr171sIYgtVRedyY8oEqJfB+lvkKAq6eNXPstp9gEeeXnyHbRRDd857Nb+x20Nb5Wzo3i8jHQ4hvlIfRQNOG+mFfTdsBs7LVNbjahy6oxHpvgMcP17Tvj0mTp9v3N8DjkxAXHzpQBmZFucM17fsr4MdMoERLS4GG+KLVJ2YyQXtGQelN"
+        & "fs+DoeCLZoLTqbQOmmSTJbyx1+lYNNNCaxjBOgrWGfFTY6iNGwm+PPmM55cd0NXjgOPsrB/Ra2e6jxtTCzMQ3GhRNZfnB1sgAsqFjfnOB3brXKEmr+s7eS1XuWUKzkNgQ+1nK7l1pvNiiE5fgMeSpyA+BBZ4+kBN+2momKTdfpoFnJ4E0ccI"
+        & "+McZZwTOVNuQWtQhNG+1oZaXUyu4IHJarm6aIGFtt8vya/C7LshBflSuYB8CmzzIMXDnTOemCuWeCjgoZWpe0+d2vGf8utfxbpO8RgC1vceq78EME7ukGN3pUB3sV1Ks6J8863d9/lVFmyCAMZRuvyoF9elCGTTGKSZq9UeQcxq97tswI9mF"
+        & "HYtMpZ9RZK0uO9OMgEhE/iDgakL2J/kOAzDCslGugZyO5MCdhcxUOEZ8lyX8kUEsLENXxrRG+F59rvPfJkOJ7tacGAPp9i+b4KUKNIJxJpDQkDASfLPgBV9vRW9u+p5o5q4UeXw5JwXjAVVihctXSP1wiljrexu97rdOFzqzFh2pua6+kOSF"
+        & "CrSCcbBfApAoAC5uynV9Da9mToymXPd/BILTtEhfch8cxBwRLvllN23d05/KHDUDb3PdRPBXP4ax+hPk9Kiiaf/VdBXb53a8ri4tdztUXxVgnGJdECLSHwjeP9uKfUWpinrsvZalDfNqmzw+SLDEJbmnAPzI1+G3Wv3erp3ySOcvqQvzwVM2"
+        & "VEcwBR2ZRcxUj2fqg6rBGk/EfaVEfQ4KH7dAN2k9jFHSFbnbi3hea6Hzefyj8VAVOZIz5yrgKw7ZmMyMU6N0RdKniWtE5Mc7Q/zVn27/Ui3UN3JTUG4aRBZyUVOu69KpP6+jxQI+Csi5DrhXOdAuTisZ0pCv13tN3+MryN28S+gB++e2720G"
+        & "/AqJD9ignTSViVHep4nrFaNfLMiur5ooc3NdZn4QyOMW1OJqZq9VTP/oCVXhkL1G+garnqm1meUqwplCnOGAeyWtEUetkQQUXF+w9Neat/a8iH8mYs/hVOZIKlwgwLsc0ExyKBqljDdoXwkf0JTfQOTuBq9n/Y7v236aqdQNwSQ5s0kl5KHP"
+        & "ash1/2JH991Ws7g5iPRxouR0AY5zwXQ5EWnM+xgBuAMa35wOE94/BCXvcCpzJMhzCTnRIecEY6c742hv8yLDgPxVgX8k+dC8XGENJ/CyB9KZa2rBc7KTqLcGxAj1L5uy3WdWXkaW28O1I0upcSQgb4fgDRZVMxOMrYw9YKvYv20Afi+C7+9K"
+        & "pe6WZNoD9uJ9DSP8AID3KXK5VWTBGVV0KU+XALxifs06gTxN4AkRrDKUvJxH0N+Srd+8DllVm5afW8D7ggq7AhOUCPL7+hxPAzrzm+YvmWtk802+qRZTqxWK+lCABwllaQrKKXn4USK1xCp5/SLPErhJReb1dYW1a7CHTHvi1oU2d26NOioS"
+        & "vAfAWwXYx41TLcNxHMfFRLFSHlEeElKwSSDDJPtFkFeUowE6st1LS16Dd4mIpYCFIBsJ1BugayWyFaOEBSk9L/aEXyRwt6bcUp+Vh2Y6ZPlPUcCiF801dsp5rSgcR8EbBXIgyaZkYrQu81BVHLCQHVAaOLEV0KOfMRYelcgwLECgBYOEPEPy"
+        & "QWi5L5jjP9k8ODiCPQUsZlDZNUuanChYpolDBDwIRXKSNkAaFJiyE8Urqs0VKuXjFs2u+ACHAfQowXMCeUqJ8WTB4PNxghr2lJ55BdvG+UvqjGy+KVKqJYS0KqqmCLqJVPMhqCUlLaBVCiETEogwB2IkLi8zpEX6TGBDqHWf5VoDr5byMnva"
+        & "nran7Wl72p62p+1pe9qetqftaXvartnnrsFSZ76br7c0U6GKCnlPb5wJaM1Mt811mfnis44QpSx725UjLw5fgl3CjjR95Q6kMxdhGhgdgeSN3MgPFmDTdvQmNwLGcemOt0HkNEAO18BCkrYWCRU5qIAnROubfT+6vZKi+93MKWlwRZYixcN8"
+        & "IAD/tz7X+QfsgAZhwM2caxH1YRxadISGVtGNlSqM9aT2aq8xrFO1lncKsUyAOgCkIEtiHQX3gerXC3Lrnqr0vE3pjoMNyIk7S6KRAuAJVjd7Xb9FRQRl5kM1msty8RgzAQiZR87+TgMmZtdhNt0h01HuNtGRKcHeC/y+zuTfet1FR9jQlxvk"
+        & "m81Evdsx5EXxVEUABCJ/D4mvNOW67hj/Uu1vTYv6kznKtUGMiB7IQg7umASl0e9mTplD3oQEze5m6JcdFRyRTGheheV2c3rkM4bgsw7ZFGE8iVmSWKwA8QT4ZYHGV8vDkMNu+znzaVzj7ST8KgViCPr25lzXSZWQHhT9/FwadVEZ5fEWRB9u"
+        & "yHVfO3Hdhxg4trMfADmU8ez0p9vPSkHfY5NvDmOOxTCugFmszEXoBDejSb7WAm4bSGf+HePIxrrvzmu5SuJ6PNug4ZJNLnHhRC80iGVzFOTSAEA2fsYIdBhRPp5U7Oa5bQta3G2/S4OXk2gqcUBKfPpTypoI4vfUgJsC/4+t9X0baxYfOB4z"
+        & "zXC6ciSQr6ggkfemqeq2QY/7fhGixLMnI3dRVizw8o+qsDhX+h4BCxjjPOlLZT5kgz8BUVuCz6SKNABhQfTzechDBZFnNOClSkWGi8Iz0uClA+nMV5LPtRxcloO8YI/VzoUBfGwgnTmk4hulc590qV5TOg1yixjpnyVLqQqaa4JA/SZN9a5c"
+        & "jKQoIT8iwVAAebQA/dcA6Dbi99TxYLGI5SLR7VvsJfskZDOhHDEBd3T5RyDm9svL0aYQZ0VlpdgRn1Qp4Kght/2QCc3ycLrt+MrZ5uoSBzyiUEzLQEH00wZlu+ohAVXUnOVDRKffV9N2gK3VX0jUhYkBEUL/TkS+We+lniJezD+GQ61FtYP7"
+        & "KI1PAThHUGSSKh61IQrAE5oS62qf236SQ94SxSYiBcITuavR63pnsrTMxtSiDk39uCLqo9FnS1dI4/CkKe1PZ749Bzy/hNKwiqmTQwJcpombGnNdfQRkU13HvKiAYxXkEotc4ScGjAd5qCHHtxKd/pDb2paitX++DFsu4EIN/FCBtowC0fWV"
+        & "BuTu8UePJgpAX/mavrG27U3Q6n4dZ0YIEBEoEHBlFNinv9eU6/7UlLzlgXTmVhc8yYeUANv3NXndx01WR2/Ibb/dpXqXlyg744v+zyav+wuTpDR+wiC/W3qB4jWyqtELjkhCaAbS7dfVoFhZswRtyQve2+x13pwApf80TZ5d+o4FwiM+2JLt"
+        & "vH7sO22HKaqHAVi65JyI9EbkCY25rsdRkZhkaWOo87eYMfF3CTGZE5zb6HX+YKJ363Zb2xwaawzA1fGgzDL6UEu251eoqppo5hdp8kyvNMEgjyrBfQ75RR9ShOSK9DlGeEAlchQ1BcC62gFud6Ui3+EnFJuHPLTa6540067R6/5BKLjOSdTZ"
+        & "cckVgynzhHHmTEcX+qL7zETdegW5tB+NtQDQn8ocaRBnlJ6fKj7/tuZs56/L1sfzUqA15jRRQpHPTqRYAJg78uJgpNTHQtFbxpWpgf50F9rcia6ztXIqsABY1eKgCZxQGLUuAIHfBZrX5KHzJfSJS9Xia+s9s5pxQKiTU4nql3Ehp/8+ppo8"
+        & "GOLqQqLODgFQ4X3Jr9T7G7oj8t+NRDUtl9wfafcTcXb9161YaUYRrLYRRnRBMoNgfe3CBgrflk+Y44LIswP+3JtRBXtACN42Vh6uWI+vNsWVU5FTtfzRWvFUl5wfc3wgB+0jVLcuzHeu04KHrUS6KiAfkQq3VjMIOH99VFZ2hkRV9Wgbc7Wr"
+        & "okRBqaB4v0MEC9Pjv9f1M1/kT25CwQTOH0pnvmISb/YT5eUiyGVN29aPI+myQmO5QTTpZMom5f5qC0UYInfqMqa8SPH1mHHw/nKbmh+OEtseET7UUFi3pkhBIr8qSzQ/fGOq4/BZUa6gIwWiVSf2sAA2NHhNg9XN+mcLBF4yRmn+BAAbNqZY"
+        & "X+YgRJHSnytAtpUKHRtAK4HLdLKGD/TDjd6c72/3HKU6YgKvUQVRqs+ijxRfyCcqbMZOzhLMeAb+yJsM4sAkqD6ZxxTSusMTGTLGBpkRUp89K8odqk9ZAhlFGBYJtekBj1efmkhmyxRphrL9mrUw27MqhFzhJMxSCQOliubSo8hnWGk2iqTL"
+        & "eSqhWDXILVT0pAg4H3fPmY7viuCjdswHGVvBgUgFdyTJxgXyBzthwRT47v50R8uMK3fTcFQAiixuYyNaal/AUnsK079Oxlc9KRgKFeGiQS68Kgd53CkjzU6BCAVXV6plVKwnoLbKdrTf1RNW21E0J8mBTACKauvM0iss6gDkX/KJJYbkb8tT"
+        & "XUTwowASMcHYh2JFE8xY6RkA2Bcv5gcl02kQy4I4hKfA1kYnWIg81u3o+vVYmBbKvtEoCxwRQfrqvVRF7sNW9OYGdNtnI6XuKu35LBA5kVXKtb+BCRDESocv52kIEyE1BTloCtZleQpkMoNPi8woCD1S0fvTUHNLiWzFlBhpGXTbL0kaAiqk"
+        & "QoFfovONiqPtrMdw6A9XxslmJmaMC4oPKuBtJVOZAmvzhhwH4Kc7utZKGYeZYEcpdmoWDwj+h3gxP9E1q/29H1mRXtttgfsG8Z6vQLm/cTKaetd9TvuFHgtoD0sFkYlj+9FY24wdY5A1cFJy1nqQyCZmLG1kLTpSIvqMgOPL+NhQJ5vEyWUz"
+        & "dxx1fwCBBRycqe0/EiP488wmXyvc7EH7SZo+CP5tR+VSBSDJL5igkrH6AtDUv57sulasN6a6xDVsfHErIbeW1qoQAgdqMd3UR6vJZzKBtycLPmvg8RdzjU9PDHqfWqtJ41ibanmYoE4yYwezUPYJimHYUQXGETCFSJ0941uhhpHO57TwBjex"
+        & "D3TIFfS8H5UCDZWOBIfdzDccqn/Jjw9+/KU713wvZqGJEX3Xl6K3XVKwRV426LafOFm6JomfGVApnRxBgm+tnNF8W/3RZNVsDUgAbAiA9RN9IsBLxpsBObFUtdScScEVJPxqluZbbLCtEJ/4pMDTC2l372HdfqVQPyzp2i2RX0hbog8RkfMt"
+        & "jpF8Fc2xZJXoz62cpSTlpm0b1vSnM1+rBa/w4sQuE5ijyJuG0+0/1IJrLZsvhYYdyUi4UJn6JET4nEE2FRKhxyz0bxu97t/NVL/6nbalCjw+Och9yAO2hfdqZeotOtrOKtUpQ0I//LBDXu3H71JDNS8r+lQAV82octv8Dd2DTseZouQWm6wr"
+        & "KdgGD4PiDXnBZnq5rYYwTaLBIkdLrRWP2CQsQD7ZPIG3O3M8HV1XDrqZ19SSZ5VOhRRgO1CfzlHODQoyABZCmGiwQTegIKlYD/JooIJzOYMIDRrqAy5YkxtXsFH/ct6Wnk07yOy/0RO5yIyLTsUHNmeswdLvzzjhSWO+835P42QN6ayJjw5L"
+        & "64RJzjOhMgbRUGKVKVELULDJJz7SXEUS9Axgi6IBr/acLPR/m2Bp/YRXPEYzTHKhCbQrwPVHZ3extFte5E8jIu+eShY+qkh2I+RDwbgInww5tO/ADquodfapxJ43gECRB81LF96iJqn2ZYw/l5SqZ/nCfNd9WR2+0Rf9Ywq2OqNnlmMpkQYY"
+        & "0weJn4fcolV0dEu267opqsks62PVpf9W4NlCY677vFDw3kj0EyW6BhU7g8nQX1Fw0ulrfH7Is0/sqJqrQyiAVdZHtX1VMPudaah9pFgQGmkoCHDHnOzLA1Vtn6iuK1X9Noo1EBVEPsOJmc8yb3GFmQCRGDAYIOxtyq3/w5Q35TVtB1Abp0bU"
+        & "x0G4BESNCPIK0knyQdG4qX4KhQ2TztjRbubdBlkHRGLBoCd4tsXr/NtU77UeC9Mp13oniZM1cKiINBFUIDYpwSqAdwTEzc25zr6phWWXzRlI595jxIPOgsG8Ef6lPOY95LYdniL38+Lttw2hH8kjzfnqeDTWoiNVk9InmYp2NLY3jf4/PjCs"
+        & "NuWmqIQAAAAASUVORK5CYII="
+
+VAR _FiltroAgencia = TREATAS ( { _AgenciaFija }, 'd_Agencia'[AGENCIA] )
+VAR _FiltroMarca = TREATAS ( { _MarcaFija }, 'd_Marca'[LINEA DE NEGOCIO] )
+VAR _FiltroMes = TREATAS ( { _Mes }, 'd_Calendario'[Name Month Short] )
+VAR _FiltroAnio = TREATAS ( { _Anio }, 'd_Calendario'[Year] )
+
+VAR _LegacyActivos =
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'd_Vendedor'[VENDEDOR],
+            REMOVEFILTERS ( 'd_Agencia'[AGENCIA] ),
+            REMOVEFILTERS ( 'd_Marca'[LINEA DE NEGOCIO] ),
+            REMOVEFILTERS ( 'd_Vendedor'[VENDEDOR] ),
+            REMOVEFILTERS ( 'd_Calendario' ),
+            _FiltroAgencia,
+            _FiltroMarca,
+            _FiltroMes,
+            _FiltroAnio,
+            "VentasReal", [UNIDADES],
+            "CotReal", [COTIZACIONES],
+            "TestReal", [Cantidad_test_drive],
+            "TomasReal", [RECEPCIONES],
+            "CredReal", [Ventas Financieras totales],
+            "DispReal", [Cantidad_dispositivos]
+        ),
+        NOT ISBLANK ( 'd_Vendedor'[VENDEDOR] )
+            && 'd_Vendedor'[VENDEDOR] <> "CLIENTE"
+            && ( [VentasReal] + [CotReal] + [TestReal] + [TomasReal] + [CredReal] + [DispReal] ) > 0
+    )
+VAR _ObjetivosPeriodo =
+    FILTER (
+        ALL ( 'Objetivos Toyota Matriz 2026' ),
+        'Objetivos Toyota Matriz 2026'[Agencia] = _AgenciaFija
+            && 'Objetivos Toyota Matriz 2026'[Marca] = _MarcaFija
+            && 'Objetivos Toyota Matriz 2026'[PeriodoFecha] = _PeriodoInicio
+            && NOT ISBLANK ( 'Objetivos Toyota Matriz 2026'[AsesorCanonico] )
+            && 'Objetivos Toyota Matriz 2026'[AsesorCanonico] <> ""
+    )
+VAR _CitasPeriodo =
+    FILTER (
+        ALL ( 'NUEVO REGISTRO DE CITAS TOYOTA' ),
+        'NUEVO REGISTRO DE CITAS TOYOTA'[Agencia] = _AgenciaFija
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[Marca] = _MarcaFija
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[FechaCita] >= _PeriodoInicio
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[FechaCita] <= _PeriodoFin
+            && NOT ISBLANK ( 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] )
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] <> ""
+    )
+VAR _TraficoPeriodo =
+    FILTER (
+        ALL ( 'trafico toyota matriz' ),
+        'trafico toyota matriz'[Agencia] = _AgenciaFija
+            && 'trafico toyota matriz'[Marca] = _MarcaFija
+            && 'trafico toyota matriz'[FechaCita] >= _PeriodoInicio
+            && 'trafico toyota matriz'[FechaCita] <= _PeriodoFin
+            && NOT ISBLANK ( 'trafico toyota matriz'[AsesorCanonico] )
+            && 'trafico toyota matriz'[AsesorCanonico] <> ""
+    )
+VAR _Roster =
+    DISTINCT (
+        FILTER (
+            UNION (
+                SELECTCOLUMNS ( _LegacyActivos, "Vendedor", 'd_Vendedor'[VENDEDOR] ),
+                SELECTCOLUMNS ( _ObjetivosPeriodo, "Vendedor", 'Objetivos Toyota Matriz 2026'[AsesorCanonico] ),
+                SELECTCOLUMNS ( _CitasPeriodo, "Vendedor", 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] ),
+                SELECTCOLUMNS ( _TraficoPeriodo, "Vendedor", 'trafico toyota matriz'[AsesorCanonico] )
+            ),
+            NOT ISBLANK ( [Vendedor] )
+                && [Vendedor] <> ""
+                && [Vendedor] <> "CLIENTE"
+        )
+    )
+VAR _AsesoresBase =
+    ADDCOLUMNS (
+        _Roster,
+        "VentasReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [VentasReal] ), 0 ),
+        "CotReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [CotReal] ), 0 ),
+        "TestReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [TestReal] ), 0 ),
+        "TomasReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [TomasReal] ), 0 ),
+        "CredReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [CredReal] ), 0 ),
+        "DispReal",
+            VAR _Vend = [Vendedor]
+            RETURN COALESCE ( MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [DispReal] ), 0 ),
+        "CitasReal",
+            VAR _Vend = [Vendedor]
+            RETURN COUNTROWS ( FILTER ( _CitasPeriodo, 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] = _Vend ) ),
+        "TraficoReal",
+            VAR _Vend = [Vendedor]
+            RETURN COUNTROWS ( FILTER ( _TraficoPeriodo, 'trafico toyota matriz'[AsesorCanonico] = _Vend ) ),
+        "VentasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Ventas], 0 ) ) ),
+        "CotObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Cotizaciones], 0 ) ) ),
+        "CitasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Citas], 0 ) ) ),
+        "TestObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[PruebasManejo], 0 ) ) ),
+        "CredObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Creditos], 0 ) ) ),
+        "TomasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Tomas], 0 ) ) ),
+        "CierreObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows =
+                FILTER (
+                    _ObjetivosPeriodo,
+                    'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend
+                        && NOT ISBLANK ( 'Objetivos Toyota Matriz 2026'[Cierre] )
+                )
+            RETURN
+                IF (
+                    COUNTROWS ( _Rows ) = 0,
+                    BLANK (),
+                    AVERAGEX (
+                        _Rows,
+                        VAR _Value = COALESCE ( 'Objetivos Toyota Matriz 2026'[Cierre], 0 )
+                        RETURN IF ( _Value > 1, DIVIDE ( _Value, 100 ), _Value )
+                    )
+                ),
+        "ReservasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Reservas], 0 ) ) ),
+        "TraficoObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Trafico], 0 ) ) ),
+        "DispObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Dispositivos], 0 ) ) )
+    )
+
+VAR _Asesores =
+    ADDCOLUMNS (
+        _AsesoresBase,
+        "CierreReal", DIVIDE ( COALESCE ( [VentasReal], 0 ), COALESCE ( [CotReal], 0 ), 0 ),
+        "SortScore",
+            COALESCE ( [VentasObj], 0 ) * 1000000000
+                + COALESCE ( [CitasObj], 0 ) * 1000000
+                + COALESCE ( [TraficoObj], 0 ) * 1000
+                + COALESCE ( [VentasReal], 0 ) * 10
+                + COALESCE ( [CitasReal], 0 )
+    )
+
+VAR _CantidadAsesores = COUNTROWS ( _Asesores )
+VAR _CitasRealTotal = SUMX ( _Asesores, COALESCE ( [CitasReal], 0 ) )
+VAR _CitasObjTotal = SUMX ( _Asesores, COALESCE ( [CitasObj], 0 ) )
+VAR _VentasRealTotal = SUMX ( _Asesores, COALESCE ( [VentasReal], 0 ) )
+VAR _VentasObjTotal = SUMX ( _Asesores, COALESCE ( [VentasObj], 0 ) )
+VAR _CotRealTotal = SUMX ( _Asesores, COALESCE ( [CotReal], 0 ) )
+VAR _CotObjTotal = SUMX ( _Asesores, COALESCE ( [CotObj], 0 ) )
+VAR _TestRealTotal = SUMX ( _Asesores, COALESCE ( [TestReal], 0 ) )
+VAR _TestObjTotal = SUMX ( _Asesores, COALESCE ( [TestObj], 0 ) )
+VAR _CredRealTotal = SUMX ( _Asesores, COALESCE ( [CredReal], 0 ) )
+VAR _CredObjTotal = SUMX ( _Asesores, COALESCE ( [CredObj], 0 ) )
+VAR _TomasRealTotal = SUMX ( _Asesores, COALESCE ( [TomasReal], 0 ) )
+VAR _TomasObjTotal = SUMX ( _Asesores, COALESCE ( [TomasObj], 0 ) )
+VAR _TraficoRealTotal = SUMX ( _Asesores, COALESCE ( [TraficoReal], 0 ) )
+VAR _TraficoObjTotal = SUMX ( _Asesores, COALESCE ( [TraficoObj], 0 ) )
+VAR _DispRealTotal = SUMX ( _Asesores, COALESCE ( [DispReal], 0 ) )
+VAR _DispObjTotal = SUMX ( _Asesores, COALESCE ( [DispObj], 0 ) )
+VAR _ReservasObjTotal = SUMX ( _Asesores, COALESCE ( [ReservasObj], 0 ) )
+VAR _CierreRealTotal = DIVIDE ( _VentasRealTotal, _CotRealTotal, 0 )
+VAR _CierreObjTotal =
+    AVERAGEX (
+        FILTER ( _Asesores, NOT ISBLANK ( [CierreObj] ) ),
+        [CierreObj]
+    )
+VAR _VentasHasObj = COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [VentasObj] ) ), [VentasObj] ) > 0
+VAR _CotHasObj = COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [CotObj] ) ), [CotObj] ) > 0
+VAR _CitasHasObj = COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [CitasObj] ) ), [CitasObj] ) > 0
+VAR _CierreHasObj = COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [CierreObj] ) ), [CierreObj] ) > 0
+VAR _DispHasObj = COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [DispObj] ) ), [DispObj] ) > 0
+VAR _VentasPct = DIVIDE ( _VentasRealTotal, _VentasObjTotal, 0 )
+VAR _CotPct = DIVIDE ( _CotRealTotal, _CotObjTotal, 0 )
+VAR _CitasPct = DIVIDE ( _CitasRealTotal, _CitasObjTotal, 0 )
+VAR _CierrePct = DIVIDE ( _CierreRealTotal, _CierreObjTotal, 0 )
+VAR _VentasBar = FORMAT ( MIN ( 100, ROUND ( _VentasPct * 100, 0 ) ), "0" )
+VAR _CotBar = FORMAT ( MIN ( 100, ROUND ( _CotPct * 100, 0 ) ), "0" )
+VAR _CitasBar = FORMAT ( MIN ( 100, ROUND ( _CitasPct * 100, 0 ) ), "0" )
+VAR _CierreBar = FORMAT ( MIN ( 100, ROUND ( _CierrePct * 100, 0 ) ), "0" )
+VAR _VentasClass = IF ( _VentasPct >= 1, "good", IF ( _VentasPct >= 0.7, "warn", "bad" ) )
+VAR _CotClass = IF ( _CotPct >= 1, "good", IF ( _CotPct >= 0.7, "warn", "bad" ) )
+VAR _CitasClass = IF ( _CitasPct >= 1, "good", IF ( _CitasPct >= 0.7, "warn", "bad" ) )
+VAR _CierreClass = IF ( _CierrePct >= 1, "good", IF ( _CierrePct >= 0.7, "warn", "bad" ) )
+
+VAR _RowsHtml =
+    IF (
+        _CantidadAsesores = 0,
+        "<tr><td colspan='12' class='empty-state'>No hay asesores con objetivo o actividad visible para el contexto actual.</td></tr>",
+        CONCATENATEX (
+            _Asesores,
+            VAR _Vendedor = [Vendedor]
+            VAR _CitasReal = COALESCE ( [CitasReal], 0 )
+            VAR _VentasReal = COALESCE ( [VentasReal], 0 )
+            VAR _CotReal = COALESCE ( [CotReal], 0 )
+            VAR _TestReal = COALESCE ( [TestReal], 0 )
+            VAR _CredReal = COALESCE ( [CredReal], 0 )
+            VAR _TomasReal = COALESCE ( [TomasReal], 0 )
+            VAR _TraficoReal = COALESCE ( [TraficoReal], 0 )
+            VAR _DispReal = COALESCE ( [DispReal], 0 )
+            VAR _CierreReal = COALESCE ( [CierreReal], 0 )
+            VAR _CitasObj = [CitasObj]
+            VAR _VentasObj = [VentasObj]
+            VAR _CotObj = [CotObj]
+            VAR _TestObj = [TestObj]
+            VAR _CredObj = [CredObj]
+            VAR _TomasObj = [TomasObj]
+            VAR _CierreObj = [CierreObj]
+            VAR _ReservasObj = [ReservasObj]
+            VAR _TraficoObj = [TraficoObj]
+            VAR _DispObj = [DispObj]
+            RETURN
+                "<tr class='real-row'>"
+                    & "<td class='seller-cell' rowspan='2'>"
+                    & "<div class='seller-wrap'>"
+                    & "<span class='seller-dot'></span>"
+                    & "<div class='seller-copy'>"
+                    & "<span class='seller-name'>" & _Vendedor & "</span>"
+                    & "<span class='seller-meta'>Toyota Matriz</span>"
+                    & "</div>"
+                    & "</div>"
+                    & "</td>"
+                    & "<td class='kind'>Real</td>"
+                    & "<td class='num'>" & FORMAT ( _CitasReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _TestReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _CredReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _TomasReal, "#,0" ) & "</td>"
+                    & "<td class='num rate strong'>" & FORMAT ( _CierreReal, "0.0%" ) & "</td>"
+                    & "<td>" & _Pendiente & "</td>"
+                    & "<td class='num strong'>" & FORMAT ( _VentasReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _CotReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _TraficoReal, "#,0" ) & "</td>"
+                    & "<td class='num'>" & FORMAT ( _DispReal, "#,0" ) & "</td>"
+                    & "</tr>"
+                    & "<tr class='target-row'>"
+                    & "<td class='kind soft'>Objetivo</td>"
+                    & "<td>" & IF ( ISBLANK ( _CitasObj ), _Pendiente, FORMAT ( _CitasObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _TestObj ), _Pendiente, FORMAT ( _TestObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _CredObj ), _Pendiente, FORMAT ( _CredObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _TomasObj ), _Pendiente, FORMAT ( _TomasObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _CierreObj ), _Pendiente, FORMAT ( _CierreObj, "0.0%" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _ReservasObj ), _Pendiente, FORMAT ( _ReservasObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _VentasObj ), _Pendiente, FORMAT ( _VentasObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _CotObj ), _Pendiente, FORMAT ( _CotObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _TraficoObj ), _Pendiente, FORMAT ( _TraficoObj, "#,0.##" ) ) & "</td>"
+                    & "<td>" & IF ( ISBLANK ( _DispObj ), _Pendiente, FORMAT ( _DispObj, "#,0.##" ) ) & "</td>"
+                    & "</tr>",
+            "",
+            [SortScore], DESC,
+            [Vendedor], ASC
+        )
+    )
+
+VAR _HeroHtml =
+    "<div class='hero-grid'>"
+        & "<div class='hero-card'>"
+        & "<span class='hero-label'>Ventas</span>"
+        & "<div class='hero-main'>"
+        & "<span class='hero-value'>" & FORMAT ( _VentasRealTotal, "#,0" ) & "</span>"
+        & "<span class='hero-target'>" & IF ( _VentasHasObj, "Obj " & FORMAT ( _VentasObjTotal, "#,0.##" ), "Obj Pend." ) & "</span>"
+        & "</div>"
+        & "<div class='progress " & IF ( _VentasHasObj && _VentasObjTotal > 0, _VentasClass, "empty" ) & "'><span style='width:" & IF ( _VentasHasObj && _VentasObjTotal > 0, _VentasBar, "0" ) & "%'></span></div>"
+        & "<span class='hero-foot'>" & IF ( _VentasHasObj && _VentasObjTotal > 0, FORMAT ( _VentasPct, "0%" ) & " cumplimiento", "Objetivo pendiente" ) & "</span>"
+        & "</div>"
+        & "<div class='hero-card'>"
+        & "<span class='hero-label'>Cotizaciones</span>"
+        & "<div class='hero-main'>"
+        & "<span class='hero-value'>" & FORMAT ( _CotRealTotal, "#,0" ) & "</span>"
+        & "<span class='hero-target'>" & IF ( _CotHasObj, "Obj " & FORMAT ( _CotObjTotal, "#,0.##" ), "Obj Pend." ) & "</span>"
+        & "</div>"
+        & "<div class='progress " & IF ( _CotHasObj && _CotObjTotal > 0, _CotClass, "empty" ) & "'><span style='width:" & IF ( _CotHasObj && _CotObjTotal > 0, _CotBar, "0" ) & "%'></span></div>"
+        & "<span class='hero-foot'>" & IF ( _CotHasObj && _CotObjTotal > 0, FORMAT ( _CotPct, "0%" ) & " cumplimiento", "Objetivo pendiente" ) & "</span>"
+        & "</div>"
+        & "<div class='hero-card'>"
+        & "<span class='hero-label'>Cierre</span>"
+        & "<div class='hero-main'>"
+        & "<span class='hero-value'>" & FORMAT ( _CierreRealTotal, "0.0%" ) & "</span>"
+        & "<span class='hero-target'>" & IF ( _CierreHasObj, "Obj " & FORMAT ( _CierreObjTotal, "0.0%" ), "Obj Pend." ) & "</span>"
+        & "</div>"
+        & "<div class='progress " & IF ( _CierreHasObj && _CierreObjTotal > 0, _CierreClass, "empty" ) & "'><span style='width:" & IF ( _CierreHasObj && _CierreObjTotal > 0, _CierreBar, "0" ) & "%'></span></div>"
+        & "<span class='hero-foot'>" & IF ( _CierreHasObj && _CierreObjTotal > 0, FORMAT ( _CierrePct, "0%" ) & " sobre objetivo", "Objetivo pendiente" ) & "</span>"
+        & "</div>"
+        & "<div class='hero-card dark'>"
+        & "<span class='hero-label'>Citas</span>"
+        & "<div class='hero-main'>"
+        & "<span class='hero-value'>" & FORMAT ( _CitasRealTotal, "#,0" ) & "</span>"
+        & "<span class='hero-target'>" & IF ( _CitasHasObj, "Obj " & FORMAT ( _CitasObjTotal, "#,0.##" ), "Obj Pend." ) & "</span>"
+        & "</div>"
+        & "<div class='progress " & IF ( _CitasHasObj && _CitasObjTotal > 0, _CitasClass, "empty" ) & "'><span style='width:" & IF ( _CitasHasObj && _CitasObjTotal > 0, _CitasBar, "0" ) & "%'></span></div>"
+        & "<span class='hero-foot'>" & IF ( _CitasHasObj && _CitasObjTotal > 0, FORMAT ( _CitasPct, "0%" ) & " cumplimiento", "Objetivo pendiente" ) & "</span>"
+        & "</div>"
+        & "</div>"
+
+VAR _RightRail =
+    "<div class='rail'>"
+        & "<div class='rail-card accent'>"
+        & "<span class='rail-title'>Embudo operativo</span>"
+        & "<div class='rail-metric'><span>Pruebas</span><strong>" & FORMAT ( _TestRealTotal, "#,0" ) & "</strong><small>" & IF ( _TestObjTotal > 0 || COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [TestObj] ) ), [TestObj] ) > 0, "Obj " & FORMAT ( _TestObjTotal, "#,0.##" ), "Obj Pend." ) & "</small></div>"
+        & "<div class='rail-metric'><span>Creditos</span><strong>" & FORMAT ( _CredRealTotal, "#,0" ) & "</strong><small>" & IF ( _CredObjTotal > 0 || COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [CredObj] ) ), [CredObj] ) > 0, "Obj " & FORMAT ( _CredObjTotal, "#,0.##" ), "Obj Pend." ) & "</small></div>"
+        & "<div class='rail-metric'><span>Tomas</span><strong>" & FORMAT ( _TomasRealTotal, "#,0" ) & "</strong><small>" & IF ( _TomasObjTotal > 0 || COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [TomasObj] ) ), [TomasObj] ) > 0, "Obj " & FORMAT ( _TomasObjTotal, "#,0.##" ), "Obj Pend." ) & "</small></div>"
+        & "<div class='rail-metric'><span>Dispositivos</span><strong>" & FORMAT ( _DispRealTotal, "#,0" ) & "</strong><small>" & IF ( _DispHasObj, "Obj " & FORMAT ( _DispObjTotal, "#,0.##" ), "Obj Pend." ) & "</small></div>"
+        & "</div>"
+        & "<div class='rail-card'>"
+        & "<span class='rail-title'>SharePoint operativo</span>"
+        & "<div class='pill-stack'>"
+        & "<span class='pill'>" & "Citas " & FORMAT ( _CitasRealTotal, "#,0" ) & "</span>"
+        & "<span class='pill'>" & "Trafico " & FORMAT ( _TraficoRealTotal, "#,0" ) & "</span>"
+        & "<span class='pill pending'>Reservas</span>"
+        & "</div>"
+        & "<p class='rail-text'>Objetivos, citas y trafico ya se leen desde SharePoint. Reservas reales siguen sin fuente disponible.</p>"
+        & "</div>"
+        & "</div>"
+
+RETURN
+    "<style>
+    *{box-sizing:border-box}
+    .acl-exec-board{width:100%;height:100%;max-height:100%;overflow:hidden;font-family:Bahnschrift,'Aptos','Segoe UI',sans-serif;color:#161618;background:
+        radial-gradient(circle at 0% 0%,rgba(255,255,255,.98),rgba(255,248,247,.96) 35%,rgba(245,241,240,.98) 100%);
+        border:1px solid rgba(145,17,24,.10);border-radius:28px;padding:16px;box-shadow:0 24px 60px rgba(48,26,28,.14)}
+    .dashboard-shell{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0}
+    .topbar{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:10px;align-items:stretch}
+    .header-card{position:relative;overflow:hidden;background:linear-gradient(135deg,#ffffff 0%,#fff7f6 68%,#f7f0ee 100%);border:1px solid rgba(145,17,24,.08);border-radius:24px;padding:12px 14px;box-shadow:0 10px 24px rgba(48,26,28,.06)}
+    .header-card:after{content:'';position:absolute;right:-56px;top:-56px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(210,8,18,.12),rgba(210,8,18,0) 68%)}
+    .title-kicker{display:inline-flex;align-items:center;gap:8px;font-size:10px;text-transform:uppercase;letter-spacing:2.2px;color:#8a5b5d;font-weight:700}
+    .title-kicker:before{content:'';width:28px;height:2px;background:linear-gradient(90deg,#b60012,#ff6b61);border-radius:99px}
+    .title-main{display:block;font-size:24px;line-height:1.02;font-weight:800;color:#171416;margin-top:7px;position:relative}
+    .title-sub{display:block;font-size:10px;line-height:1.25;color:#70595b;margin-top:6px;position:relative}
+    .scope-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;background:linear-gradient(145deg,#161314 0%,#2c2325 100%);color:#fff;border-radius:24px;padding:10px;box-shadow:0 18px 36px rgba(33,18,20,.22)}
+    .brand-badge{display:flex;align-items:center;justify-content:center;min-height:56px;background:rgba(255,255,255,.96);border-radius:18px;padding:8px}
+    .brand-logo{width:100%;max-width:58px;max-height:42px;object-fit:contain;display:block}
+    .scope-value{display:block;font-size:17px;line-height:1.02;font-weight:800;margin-top:0}
+    .hero-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .hero-card{background:rgba(255,255,255,.90);border:1px solid rgba(145,17,24,.08);border-radius:22px;padding:10px 12px;box-shadow:0 8px 20px rgba(48,26,28,.05)}
+    .hero-card.dark{background:linear-gradient(145deg,#191516 0%,#34282b 100%);color:#fff}
+    .hero-card.dark .hero-label,.hero-card.dark .hero-target,.hero-card.dark .hero-foot{color:#ead2d1}
+    .hero-label{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:#8c6769;font-weight:700}
+    .hero-main{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:7px}
+    .hero-value{font-size:24px;font-weight:800;line-height:1;color:#161314}
+    .hero-target{font-size:11px;color:#84696b}
+    .hero-foot{display:block;margin-top:7px;font-size:10px;color:#746062}
+    .hero-main-empty{min-height:28px}
+    .progress{margin-top:8px;height:6px;border-radius:999px;background:#f1e2e2;overflow:hidden}
+    .progress span{display:block;height:100%;border-radius:999px}
+    .progress.good span{background:linear-gradient(90deg,#0f9f6a,#3dd79d)}
+    .progress.warn span{background:linear-gradient(90deg,#ff9800,#ffc14d)}
+    .progress.bad span{background:linear-gradient(90deg,#c20b12,#ff6b61)}
+    .progress.empty{background:#f2ecec}
+    .progress.empty span{background:transparent}
+    .hero-tags{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+    .mini-chip{padding:4px 7px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);font-size:8px;letter-spacing:1px;text-transform:uppercase}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 206px;gap:10px;min-height:0;flex:1}
+    .table-card{background:rgba(255,255,255,.88);border:1px solid rgba(145,17,24,.08);border-radius:24px;padding:10px;box-shadow:0 8px 20px rgba(48,26,28,.05);display:flex;flex-direction:column;min-height:0}
+    .table-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+    .table-title strong{font-size:13px;color:#171416}
+    .table-title span{font-size:10px;color:#7d6567}
+    table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+    thead th{padding:7px 4px;background:linear-gradient(135deg,#c70913 0%,#ed4239 100%);color:#fff;font-size:9px;line-height:1.02;letter-spacing:.1px;border-right:1px solid rgba(255,255,255,.12)}
+    thead th:first-child{border-top-left-radius:16px;width:17%}
+    thead th:nth-child(2){width:7%}
+    thead th:last-child{border-top-right-radius:16px;border-right:none}
+    tbody td{padding:6px 4px;border-right:1px solid #efe3e3;border-bottom:1px solid #efe3e3;background:#fffdfd;font-size:9px;line-height:1.1;vertical-align:middle}
+    tbody tr.target-row td{background:#fbf6f6}
+    .seller-cell{background:linear-gradient(180deg,#fff 0%,#fcf4f3 100%)}
+    .seller-wrap{display:flex;align-items:center;gap:8px}
+    .seller-dot{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,#c20b12,#ff6b61);box-shadow:0 0 0 3px rgba(194,11,18,.08);flex:0 0 auto}
+    .seller-copy{display:flex;flex-direction:column;gap:3px}
+    .seller-name{font-weight:800;color:#171416;font-size:10px;line-height:1.08}
+    .seller-meta{font-size:8px;color:#8d7274;letter-spacing:.6px;text-transform:uppercase}
+    .kind{font-weight:800;color:#7d2429}
+    .kind.soft{color:#9b6a6c}
+    .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .strong{font-weight:800;color:#171416}
+    .soft{color:#945f63}
+    .rate{letter-spacing:.1px}
+    .pill{display:inline-flex;align-items:center;justify-content:center;padding:3px 6px;border-radius:999px;font-size:8px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;white-space:nowrap}
+    .pill.pending{background:#f1eaea;color:#7f6a6d;border:1px solid rgba(127,106,109,.10)}
+    .agency-row td{background:linear-gradient(135deg,#271d1f 0%,#3a2a2d 100%) !important;color:#fff;border-color:#483739}
+    .agency-row .soft{color:#ffd8d9}
+    .empty-state{text-align:center;padding:14px;color:#86686b;font-weight:800}
+    .rail{display:grid;gap:10px;align-content:start}
+    .rail-card{background:rgba(255,255,255,.90);border:1px solid rgba(145,17,24,.08);border-radius:22px;padding:10px;box-shadow:0 8px 20px rgba(48,26,28,.05)}
+    .rail-card.accent{background:linear-gradient(145deg,#fff7f6 0%,#ffffff 100%)}
+    .rail-title{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:#7d2429;font-weight:800;margin-bottom:8px}
+    .rail-metric{display:grid;grid-template-columns:1fr auto;gap:4px 6px;padding:6px 0;border-bottom:1px solid #f0e5e5}
+    .rail-metric:last-child{border-bottom:none;padding-bottom:0}
+    .rail-metric span{font-size:11px;color:#2a2223}
+    .rail-metric strong{font-size:17px;color:#171416}
+    .rail-metric small{grid-column:1 / -1;font-size:9px;color:#8d7274}
+    .rail-text{margin:6px 0 0 0;font-size:10px;line-height:1.3;color:#6f5d60}
+    .pill-stack{display:flex;flex-wrap:wrap;gap:5px}
+    </style>"
+        & "<div class='acl-exec-board'>"
+        & "<div class='dashboard-shell'>"
+        & "<div class='topbar'>"
+        & "<div class='header-card'>"
+        & "<span class='title-kicker'>Dashboard hibrido HTML</span>"
+        & "<span class='title-main'>Tablero de Control y Seguimiento</span>"
+        & "<span class='title-sub'>Toyota Matriz | " & _Periodo & "</span>"
+        & "</div>"
+        & "<div class='scope-card'>"
+        & "<div class='brand-badge'><img class='brand-logo' src='" & _Logo & "' alt='Toyota' /></div>"
+        & "<div>"
+        & "<span class='scope-value'>" & _MarcaFija & " | " & _AgenciaFija & "</span>"
+        & "</div>"
+        & "</div>"
+        & "</div>"
+        & _HeroHtml
+        & "<div class='layout'>"
+        & "<div class='table-card'>"
+        & "<div class='table-title'><strong>Detalle operativo por asesor</strong><span>Real vs objetivo con base nativa del modelo semantico</span></div>"
+        & "<table>"
+        & "<thead><tr>"
+        & "<th>Asesor</th>"
+        & "<th>Tipo</th>"
+        & "<th>Citas</th>"
+        & "<th>Pruebas<br>de Manejo</th>"
+        & "<th>Creditos</th>"
+        & "<th>Tomas</th>"
+        & "<th>Cierre</th>"
+        & "<th>Reservas</th>"
+        & "<th>Ventas</th>"
+        & "<th>Cotiza-<br>ciones</th>"
+        & "<th>Trafico</th>"
+        & "<th>Disposi-<br>tivos</th>"
+        & "</tr></thead>"
+        & "<tbody>"
+        & _RowsHtml
+        & "<tr class='agency-row'>"
+        & "<td class='seller-cell' rowspan='2'><div class='seller-wrap'><span class='seller-dot'></span><div class='seller-copy'><span class='seller-name'>Agencia</span><span class='seller-meta'>" & _MarcaFija & " " & _AgenciaFija & "</span></div></div></td>"
+        & "<td class='kind'>Real</td>"
+        & "<td class='num strong'>" & FORMAT ( _CitasRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _TestRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _CredRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _TomasRealTotal, "#,0" ) & "</td>"
+        & "<td class='num rate strong'>" & FORMAT ( _CierreRealTotal, "0.0%" ) & "</td>"
+        & "<td>" & _Pendiente & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _VentasRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _CotRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _TraficoRealTotal, "#,0" ) & "</td>"
+        & "<td class='num strong'>" & FORMAT ( _DispRealTotal, "#,0" ) & "</td>"
+        & "</tr>"
+        & "<tr class='agency-row'>"
+        & "<td class='kind soft'>Objetivo</td>"
+        & "<td>" & IF ( _CitasHasObj, FORMAT ( _CitasObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [TestObj] ) ), [TestObj] ) > 0, FORMAT ( _TestObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [CredObj] ) ), [CredObj] ) > 0, FORMAT ( _CredObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [TomasObj] ) ), [TomasObj] ) > 0, FORMAT ( _TomasObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( _CierreHasObj, FORMAT ( _CierreObjTotal, "0.0%" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [ReservasObj] ) ), [ReservasObj] ) > 0, FORMAT ( _ReservasObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( _VentasHasObj, FORMAT ( _VentasObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( _CotHasObj, FORMAT ( _CotObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( COUNTX ( FILTER ( _Asesores, NOT ISBLANK ( [TraficoObj] ) ), [TraficoObj] ) > 0, FORMAT ( _TraficoObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "<td>" & IF ( _DispHasObj, FORMAT ( _DispObjTotal, "#,0.##" ), _Pendiente ) & "</td>"
+        & "</tr>"
+        & "</tbody>"
+        & "</table>"
+        & "</div>"
+        & _RightRail
+        & "</div>"
+        & "</div>"
+        & "</div>"

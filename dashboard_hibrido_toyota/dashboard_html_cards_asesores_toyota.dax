@@ -1,0 +1,482 @@
+-- Pegar esta medida en la tabla `DAX MEDIDAS`
+-- Requiere un visual que renderice HTML desde una medida, por ejemplo `HTML Content`
+-- Version cards: vista ejecutiva por asesor, compacta y sin scroll
+
+Dashboard_HTML_Cards_Asesores_Toyota =
+VAR _AgenciaFija = "MATRIZ"
+VAR _MarcaFija = "TOYOTA"
+VAR _ObjetivosValidosDefault =
+    FILTER (
+        ALL ( 'Objetivos Toyota Matriz 2026' ),
+        'Objetivos Toyota Matriz 2026'[Agencia] = _AgenciaFija
+            && 'Objetivos Toyota Matriz 2026'[Marca] = _MarcaFija
+            && (
+                (
+                    COALESCE ( 'Objetivos Toyota Matriz 2026'[Citas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[PruebasManejo], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Creditos], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Tomas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Cotizaciones], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Reservas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Ventas], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Trafico], 0 )
+                        + COALESCE ( 'Objetivos Toyota Matriz 2026'[Dispositivos], 0 )
+                ) > 0
+                    || COALESCE ( 'Objetivos Toyota Matriz 2026'[Cierre], 0 ) > 0
+            )
+    )
+VAR _FechaDefault =
+    COALESCE (
+        MAXX ( _ObjetivosValidosDefault, 'Objetivos Toyota Matriz 2026'[PeriodoFecha] ),
+        DATE ( YEAR ( TODAY () ), MONTH ( TODAY () ), 1 )
+    )
+VAR _AnioDefault = YEAR ( _FechaDefault )
+VAR _MesNumeroDefault = MONTH ( _FechaDefault )
+VAR _MesDefault =
+    SWITCH (
+        _MesNumeroDefault,
+        1, "ene",
+        2, "feb",
+        3, "mar",
+        4, "abr",
+        5, "may",
+        6, "jun",
+        7, "jul",
+        8, "ago",
+        9, "sep",
+        10, "oct",
+        11, "nov",
+        12, "dic",
+        BLANK ()
+    )
+VAR _HayFiltroCalendario =
+    ISCROSSFILTERED ( 'd_Calendario'[FECHA] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Year] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Month Name] )
+        || ISCROSSFILTERED ( 'd_Calendario'[Name Month Short] )
+VAR _FechaCalendarioSeleccionada =
+    IF ( _HayFiltroCalendario, MAX ( 'd_Calendario'[FECHA] ) )
+VAR _FechaContexto =
+    IF (
+        NOT ISBLANK ( _FechaCalendarioSeleccionada ),
+        DATE ( YEAR ( _FechaCalendarioSeleccionada ), MONTH ( _FechaCalendarioSeleccionada ), 1 ),
+        _FechaDefault
+    )
+VAR _MesNumero = MONTH ( _FechaContexto )
+VAR _Anio = YEAR ( _FechaContexto )
+VAR _Mes =
+    SWITCH (
+        _MesNumero,
+        1, "ene",
+        2, "feb",
+        3, "mar",
+        4, "abr",
+        5, "may",
+        6, "jun",
+        7, "jul",
+        8, "ago",
+        9, "sep",
+        10, "oct",
+        11, "nov",
+        12, "dic",
+        _MesDefault
+    )
+VAR _Periodo = UPPER ( _Mes & " " & FORMAT ( _Anio, "0" ) )
+VAR _Pendiente = "Pend."
+VAR _PeriodoInicio = _FechaContexto
+VAR _PeriodoFin = EOMONTH ( _PeriodoInicio, 0 )
+VAR _FiltroAgencia = TREATAS ( { _AgenciaFija }, 'd_Agencia'[AGENCIA] )
+VAR _FiltroMarca = TREATAS ( { _MarcaFija }, 'd_Marca'[LINEA DE NEGOCIO] )
+VAR _FiltroMes = TREATAS ( { _Mes }, 'd_Calendario'[Name Month Short] )
+VAR _FiltroAnio = TREATAS ( { _Anio }, 'd_Calendario'[Year] )
+
+VAR _LegacyActivos =
+    FILTER (
+        SUMMARIZECOLUMNS (
+            'd_Vendedor'[VENDEDOR],
+            REMOVEFILTERS ( 'd_Agencia'[AGENCIA] ),
+            REMOVEFILTERS ( 'd_Marca'[LINEA DE NEGOCIO] ),
+            REMOVEFILTERS ( 'd_Vendedor'[VENDEDOR] ),
+            REMOVEFILTERS ( 'd_Calendario' ),
+            _FiltroAgencia,
+            _FiltroMarca,
+            _FiltroMes,
+            _FiltroAnio,
+            "VentasReal", COALESCE ( [UNIDADES], 0 ),
+            "CotReal", COALESCE ( [COTIZACIONES], 0 ),
+            "TestReal", COALESCE ( [Cantidad_test_drive], 0 ),
+            "CredReal", COALESCE ( [Ventas Financieras totales], 0 ),
+            "TomasReal", COALESCE ( [RECEPCIONES], 0 )
+        ),
+        NOT ISBLANK ( 'd_Vendedor'[VENDEDOR] )
+            && 'd_Vendedor'[VENDEDOR] <> "CLIENTE"
+            && ( [VentasReal] + [CotReal] + [TestReal] + [CredReal] + [TomasReal] ) > 0
+    )
+VAR _ObjetivosPeriodo =
+    FILTER (
+        ALL ( 'Objetivos Toyota Matriz 2026' ),
+        'Objetivos Toyota Matriz 2026'[Agencia] = _AgenciaFija
+            && 'Objetivos Toyota Matriz 2026'[Marca] = _MarcaFija
+            && 'Objetivos Toyota Matriz 2026'[PeriodoFecha] = _PeriodoInicio
+            && NOT ISBLANK ( 'Objetivos Toyota Matriz 2026'[AsesorCanonico] )
+            && 'Objetivos Toyota Matriz 2026'[AsesorCanonico] <> ""
+    )
+VAR _CitasPeriodo =
+    FILTER (
+        ALL ( 'NUEVO REGISTRO DE CITAS TOYOTA' ),
+        'NUEVO REGISTRO DE CITAS TOYOTA'[Agencia] = _AgenciaFija
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[Marca] = _MarcaFija
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[FechaCita] >= _PeriodoInicio
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[FechaCita] <= _PeriodoFin
+            && NOT ISBLANK ( 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] )
+            && 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] <> ""
+    )
+VAR _TraficoPeriodo =
+    FILTER (
+        ALL ( 'trafico toyota matriz' ),
+        'trafico toyota matriz'[Agencia] = _AgenciaFija
+            && 'trafico toyota matriz'[Marca] = _MarcaFija
+            && 'trafico toyota matriz'[FechaCita] >= _PeriodoInicio
+            && 'trafico toyota matriz'[FechaCita] <= _PeriodoFin
+            && NOT ISBLANK ( 'trafico toyota matriz'[AsesorCanonico] )
+            && 'trafico toyota matriz'[AsesorCanonico] <> ""
+    )
+VAR _Roster =
+    DISTINCT (
+        FILTER (
+            UNION (
+                SELECTCOLUMNS ( _LegacyActivos, "Vendedor", 'd_Vendedor'[VENDEDOR] ),
+                SELECTCOLUMNS ( _ObjetivosPeriodo, "Vendedor", 'Objetivos Toyota Matriz 2026'[AsesorCanonico] ),
+                SELECTCOLUMNS ( _CitasPeriodo, "Vendedor", 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] ),
+                SELECTCOLUMNS ( _TraficoPeriodo, "Vendedor", 'trafico toyota matriz'[AsesorCanonico] )
+            ),
+            NOT ISBLANK ( [Vendedor] )
+                && [Vendedor] <> ""
+                && [Vendedor] <> "CLIENTE"
+        )
+    )
+
+VAR _AsesoresBase =
+    ADDCOLUMNS (
+        _Roster,
+        "VentasReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COALESCE (
+                    MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [VentasReal] ),
+                    0
+                ),
+        "CotReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COALESCE (
+                    MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [CotReal] ),
+                    0
+                ),
+        "TestReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COALESCE (
+                    MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [TestReal] ),
+                    0
+                ),
+        "CredReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COALESCE (
+                    MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [CredReal] ),
+                    0
+                ),
+        "TomasReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COALESCE (
+                    MAXX ( FILTER ( _LegacyActivos, 'd_Vendedor'[VENDEDOR] = _Vend ), [TomasReal] ),
+                    0
+                ),
+        "CitasReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COUNTROWS ( FILTER ( _CitasPeriodo, 'NUEVO REGISTRO DE CITAS TOYOTA'[AsesorCanonico] = _Vend ) ),
+        "TraficoReal",
+            VAR _Vend = [Vendedor]
+            RETURN
+                COUNTROWS ( FILTER ( _TraficoPeriodo, 'trafico toyota matriz'[AsesorCanonico] = _Vend ) ),
+        "VentasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN
+                IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Ventas], 0 ) ) ),
+        "CitasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN
+                IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Citas], 0 ) ) ),
+        "CierreObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows =
+                FILTER (
+                    _ObjetivosPeriodo,
+                    'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend
+                        && NOT ISBLANK ( 'Objetivos Toyota Matriz 2026'[Cierre] )
+                )
+            RETURN
+                IF (
+                    COUNTROWS ( _Rows ) = 0,
+                    BLANK (),
+                    AVERAGEX (
+                        _Rows,
+                        VAR _Value = COALESCE ( 'Objetivos Toyota Matriz 2026'[Cierre], 0 )
+                        RETURN IF ( _Value > 1, DIVIDE ( _Value, 100 ), _Value )
+                    )
+                ),
+        "TraficoObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN
+                IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Trafico], 0 ) ) ),
+        "ReservasObj",
+            VAR _Vend = [Vendedor]
+            VAR _Rows = FILTER ( _ObjetivosPeriodo, 'Objetivos Toyota Matriz 2026'[AsesorCanonico] = _Vend )
+            RETURN
+                IF ( COUNTROWS ( _Rows ) = 0, BLANK (), SUMX ( _Rows, COALESCE ( 'Objetivos Toyota Matriz 2026'[Reservas], 0 ) ) )
+    )
+
+VAR _AsesoresPreparados =
+    ADDCOLUMNS (
+        _AsesoresBase,
+        "DisplayName", [Vendedor],
+        "Alias",
+            VAR _Vend = [Vendedor]
+            VAR _Path = SUBSTITUTE ( TRIM ( _Vend ), " ", "|" )
+            VAR _Parts = PATHLENGTH ( _Path )
+            VAR _First = PATHITEM ( _Path, 1, 0 )
+            VAR _Last = PATHITEM ( _Path, _Parts, 0 )
+            RETURN
+                UPPER (
+                    IF (
+                        _Parts >= 2,
+                        LEFT ( _First, 1 ) & LEFT ( _Last, 1 ),
+                        LEFT ( _Vend, MIN ( 2, LEN ( _Vend ) ) )
+                    )
+                ),
+        "CierreReal", DIVIDE ( [VentasReal], [CotReal], 0 ),
+        "EstadoTexto",
+            SWITCH (
+                TRUE (),
+                DIVIDE ( [VentasReal], [CotReal], 0 ) >= 0.2, "Buen ritmo",
+                [VentasReal] > 0 || [CotReal] > 0, "Actividad del mes",
+                [CitasReal] > 0 || [TraficoReal] > 0 || [TestReal] > 0 || [CredReal] > 0 || [TomasReal] > 0, "Seguimiento activo",
+                "Sin movimiento"
+            ),
+        "ToneClass",
+            SWITCH (
+                TRUE (),
+                DIVIDE ( [VentasReal], [CotReal], 0 ) >= 0.2, "tone-strong",
+                [VentasReal] > 0 || [CotReal] > 0 || [CitasReal] > 0 || [TraficoReal] > 0, "tone-live",
+                "tone-calm"
+            ),
+        "SortScore",
+            COALESCE ( [VentasObj], 0 ) * 1000000000
+                + COALESCE ( [CitasObj], 0 ) * 1000000
+                + COALESCE ( [TraficoObj], 0 ) * 1000
+                + COALESCE ( [VentasReal], 0 ) * 10
+                + COALESCE ( [CitasReal], 0 )
+    )
+VAR _CantidadAsesoresTotal = COUNTROWS ( _AsesoresPreparados )
+VAR _Asesores =
+    TOPN (
+        4,
+        _AsesoresPreparados,
+        [SortScore], DESC,
+        [Vendedor], ASC
+    )
+VAR _CantidadAsesoresVisibles = COUNTROWS ( _Asesores )
+
+VAR _CardsHtml =
+    IF (
+        _CantidadAsesoresVisibles = 0,
+        "<article class='advisor-card tone-calm'>"
+            & "<span class='accent-line'></span>"
+            & "<div class='card-head'>"
+            & "<div class='person-copy'>"
+            & "<span class='person-role'>Sin asesores activos</span>"
+            & "<h3 class='person-name'>No hay actividad para el periodo</h3>"
+            & "<span class='person-meta'>Carga objetivos o actividad real para mostrar cards.</span>"
+            & "</div>"
+            & "</div>"
+            & "</article>",
+        CONCATENATEX (
+            _Asesores,
+            VAR _DisplayName = [DisplayName]
+            VAR _Alias = [Alias]
+            VAR _ToneClass = [ToneClass]
+            VAR _EstadoTexto = [EstadoTexto]
+            VAR _VentasReal = COALESCE ( [VentasReal], 0 )
+            VAR _CotReal = COALESCE ( [CotReal], 0 )
+            VAR _CierreReal = COALESCE ( [CierreReal], 0 )
+            VAR _TestReal = COALESCE ( [TestReal], 0 )
+            VAR _CredReal = COALESCE ( [CredReal], 0 )
+            VAR _TomasReal = COALESCE ( [TomasReal], 0 )
+            VAR _CitasReal = COALESCE ( [CitasReal], 0 )
+            VAR _TraficoReal = COALESCE ( [TraficoReal], 0 )
+            VAR _VentasObj = [VentasObj]
+            VAR _CitasObj = [CitasObj]
+            VAR _CierreObj = [CierreObj]
+            VAR _TraficoObj = [TraficoObj]
+            VAR _ReservasObj = [ReservasObj]
+            RETURN
+                "<article class='advisor-card " & _ToneClass & "'>"
+                    & "<span class='accent-line'></span>"
+                    & "<div class='card-head'>"
+                    & "<div class='person'>"
+                    & "<div class='avatar'>" & _Alias & "</div>"
+                    & "<div class='person-copy'>"
+                    & "<span class='person-role'>Asesor comercial</span>"
+                    & "<h3 class='person-name'>" & _DisplayName & "</h3>"
+                    & "<span class='person-meta'>Toyota Matriz</span>"
+                    & "</div>"
+                    & "</div>"
+                    & "<span class='status-chip'>" & _EstadoTexto & "</span>"
+                    & "</div>"
+                    & "<div class='hero-metrics'>"
+                    & "<div class='hero-stat'>"
+                    & "<span class='hero-label'>Ventas</span>"
+                    & "<strong class='hero-value'>" & FORMAT ( _VentasReal, "#,0" ) & "</strong>"
+                    & "<span class='hero-sub'>Real del mes</span>"
+                    & "</div>"
+                    & "<div class='hero-stat'>"
+                    & "<span class='hero-label'>Cotizaciones</span>"
+                    & "<strong class='hero-value'>" & FORMAT ( _CotReal, "#,0" ) & "</strong>"
+                    & "<span class='hero-sub'>Real del mes</span>"
+                    & "</div>"
+                    & "<div class='hero-stat'>"
+                    & "<span class='hero-label'>Cierre</span>"
+                    & "<strong class='hero-value rate'>" & FORMAT ( _CierreReal, "0.0%" ) & "</strong>"
+                    & "<span class='hero-sub'>Conversion</span>"
+                    & "</div>"
+                    & "</div>"
+                    & "<div class='support-grid'>"
+                    & "<div class='support-stat'>"
+                    & "<span class='support-label'>Pruebas</span>"
+                    & "<strong class='support-value'>" & FORMAT ( _TestReal, "#,0" ) & "</strong>"
+                    & "</div>"
+                    & "<div class='support-stat'>"
+                    & "<span class='support-label'>Creditos</span>"
+                    & "<strong class='support-value'>" & FORMAT ( _CredReal, "#,0" ) & "</strong>"
+                    & "</div>"
+                    & "<div class='support-stat'>"
+                    & "<span class='support-label'>Tomas</span>"
+                    & "<strong class='support-value'>" & FORMAT ( _TomasReal, "#,0" ) & "</strong>"
+                    & "</div>"
+                    & "</div>"
+                    & "<div class='pending-grid'>"
+                    & "<div class='pending-chip'><span class='pending-label'>Citas</span><strong class='pending-value'>" & FORMAT ( _CitasReal, "#,0" ) & "</strong><span class='pending-sub'>Obj " & IF ( ISBLANK ( _CitasObj ), _Pendiente, FORMAT ( _CitasObj, "#,0.##" ) ) & "</span></div>"
+                    & "<div class='pending-chip'><span class='pending-label'>Trafico</span><strong class='pending-value'>" & FORMAT ( _TraficoReal, "#,0" ) & "</strong><span class='pending-sub'>Obj " & IF ( ISBLANK ( _TraficoObj ), _Pendiente, FORMAT ( _TraficoObj, "#,0.##" ) ) & "</span></div>"
+                    & "<div class='pending-chip'><span class='pending-label'>Obj ventas</span><strong class='pending-value'>" & IF ( ISBLANK ( _VentasObj ), _Pendiente, FORMAT ( _VentasObj, "#,0.##" ) ) & "</strong><span class='pending-sub'>Obj cierre " & IF ( ISBLANK ( _CierreObj ), _Pendiente, FORMAT ( _CierreObj, "0.0%" ) ) & "</span></div>"
+                    & "<div class='pending-chip'><span class='pending-label'>Reservas</span><strong class='pending-value'>" & _Pendiente & "</strong><span class='pending-sub'>Obj " & IF ( ISBLANK ( _ReservasObj ), _Pendiente, FORMAT ( _ReservasObj, "#,0.##" ) ) & "</span></div>"
+                    & "</div>"
+                    & "</article>",
+            "",
+            [SortScore], DESC,
+            [Vendedor], ASC
+        )
+    )
+
+VAR _Styles =
+    "<style>"
+        & ".db-root{position:relative;width:100%;height:100%;overflow:hidden;border-radius:28px;background:linear-gradient(135deg,#161116 0%,#1f1920 38%,#120e14 100%);font-family:Aptos,'Segoe UI',Tahoma,sans-serif;color:#f8f4f5;}"
+        & ".db-root *{box-sizing:border-box;}"
+        & ".bg-orb{position:absolute;border-radius:999px;filter:blur(26px);opacity:.38;pointer-events:none;}"
+        & ".orb-a{width:280px;height:280px;top:-130px;left:-80px;background:rgba(255,87,106,.34);}"
+        & ".orb-b{width:220px;height:220px;right:-60px;top:70px;background:rgba(113,40,145,.24);}"
+        & ".orb-c{width:240px;height:240px;left:30%;bottom:-140px;background:rgba(255,167,92,.16);}"
+        & ".shell{position:relative;z-index:2;height:100%;padding:10px 12px 8px;display:grid;grid-template-rows:auto 1fr auto;gap:8px;overflow:hidden;}"
+        & ".masthead{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;}"
+        & ".brand-block{display:flex;align-items:center;gap:12px;min-width:0;}"
+        & ".mark{position:relative;width:64px;height:46px;flex:0 0 auto;}"
+        & ".mark .ring{position:absolute;border:3px solid #ff5b67;border-radius:50%;}"
+        & ".mark .outer{left:6px;top:3px;width:52px;height:36px;}"
+        & ".mark .vert{left:24px;top:4px;width:16px;height:34px;}"
+        & ".mark .hori{left:12px;top:12px;width:40px;height:16px;}"
+        & ".brand-copy{min-width:0;display:flex;flex-direction:column;gap:4px;}"
+        & ".eyebrow{font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.62);}"
+        & ".title{margin:0;font-size:24px;line-height:1.03;font-weight:800;letter-spacing:.01em;color:#ffffff;}"
+        & ".subtitle{font-size:11px;color:rgba(255,255,255,.7);}"
+        & ".period-pill{padding:8px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.1);font-size:10px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#f9f5f6;white-space:nowrap;}"
+        & ".cards-grid{min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px;overflow:hidden;}"
+        & ".advisor-card{position:relative;min-height:0;overflow:hidden;border-radius:20px;padding:11px 12px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.055));border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 30px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.08);display:grid;grid-template-rows:auto auto auto 1fr;gap:8px;}"
+        & ".accent-line{position:absolute;left:14px;right:14px;top:0;height:3px;border-radius:0 0 999px 999px;background:linear-gradient(90deg,#ff4f61,#ff9069);}"
+        & ".advisor-card.tone-strong{border-color:rgba(69,218,164,.28);background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(19,59,51,.14));}"
+        & ".advisor-card.tone-strong .accent-line{background:linear-gradient(90deg,#32d5a1,#8ff2c7);}"
+        & ".advisor-card.tone-live{border-color:rgba(255,130,112,.28);}"
+        & ".advisor-card.tone-calm{border-color:rgba(255,255,255,.11);}"
+        & ".card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}"
+        & ".person{display:flex;align-items:center;gap:10px;min-width:0;}"
+        & ".avatar{width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,#ff5668,#7d1420);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;letter-spacing:.08em;box-shadow:0 10px 20px rgba(193,40,57,.32);flex:0 0 auto;}"
+        & ".person-copy{min-width:0;display:flex;flex-direction:column;gap:3px;}"
+        & ".person-role{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.58);}"
+        & ".person-name{margin:0;font-size:16px;line-height:1.05;font-weight:750;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+        & ".person-meta{font-size:10px;color:rgba(255,255,255,.7);}"
+        & ".status-chip{padding:6px 8px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#f1e7ea;white-space:nowrap;}"
+        & ".hero-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}"
+        & ".hero-stat{padding:8px 8px 7px;border-radius:15px;background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:4px;min-width:0;}"
+        & ".hero-label{font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:#dacbd0;}"
+        & ".hero-value{font-size:21px;line-height:1;font-weight:800;color:#ffffff;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+        & ".hero-value.rate{font-size:22px;}"
+        & ".hero-sub{font-size:10px;color:rgba(255,255,255,.52);}"
+        & ".support-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}"
+        & ".support-stat{padding:8px 8px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:4px;min-width:0;}"
+        & ".support-label{font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:rgba(255,255,255,.6);}"
+        & ".support-value{font-size:16px;line-height:1;font-weight:760;color:#fbf8f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+        & ".pending-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-self:end;}"
+        & ".pending-chip{padding:7px 8px;border-radius:14px;background:rgba(255,255,255,.045);border:1px dashed rgba(255,255,255,.14);display:flex;flex-direction:column;gap:4px;min-width:0;}"
+        & ".pending-label{font-size:8px;letter-spacing:.13em;text-transform:uppercase;color:#cbbdc2;}"
+        & ".pending-value{font-size:11px;line-height:1.05;font-weight:760;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+        & ".pending-sub{font-size:8px;line-height:1.05;color:rgba(255,255,255,.58);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+        & ".footer-band{padding:7px 10px;border-radius:13px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:9px;color:rgba(255,255,255,.74);}"
+        & ".footer-band strong{color:#fff;font-weight:720;letter-spacing:.06em;text-transform:uppercase;font-size:9px;}"
+        & "</style>"
+
+VAR _HeaderHtml =
+    "<div class='masthead'>"
+        & "<div class='brand-block'>"
+        & "<div class='mark'>"
+        & "<span class='ring outer'></span>"
+        & "<span class='ring vert'></span>"
+        & "<span class='ring hori'></span>"
+        & "</div>"
+        & "<div class='brand-copy'>"
+        & "<span class='eyebrow'>Dashboard hibrido</span>"
+        & "<h1 class='title'>Toyota Matriz</h1>"
+        & "<span class='subtitle'>Vista ejecutiva por asesor en cards</span>"
+        & "</div>"
+        & "</div>"
+        & "<div class='period-pill'>" & _Periodo & "</div>"
+        & "</div>"
+
+VAR _FooterHtml =
+    "<div class='footer-band'>"
+        & "<span><strong>SharePoint</strong> Objetivos, citas y trafico ya salen de la carga nueva. Reservas reales siguen pendientes.</span>"
+        & "<span><strong>Roster dinamico</strong> "
+        & IF (
+            _CantidadAsesoresTotal > _CantidadAsesoresVisibles,
+            "Mostrando top " & FORMAT ( _CantidadAsesoresVisibles, "0" ) & " de " & FORMAT ( _CantidadAsesoresTotal, "0" ) & " asesores activos.",
+            FORMAT ( _CantidadAsesoresVisibles, "0" ) & " asesores activos del periodo."
+        )
+        & "</span>"
+        & "</div>"
+
+RETURN
+    _Styles
+        & "<div class='db-root'>"
+        & "<span class='bg-orb orb-a'></span>"
+        & "<span class='bg-orb orb-b'></span>"
+        & "<span class='bg-orb orb-c'></span>"
+        & "<div class='shell'>"
+        & _HeaderHtml
+        & "<section class='cards-grid'>" & _CardsHtml & "</section>"
+        & _FooterHtml
+        & "</div>"
+        & "</div>"
